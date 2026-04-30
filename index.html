@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Drift: Hyper Dash - Power-Up Edition</title>
+    <style>
+        :root {
+            --neon-blue: #00f2ff;
+            --neon-pink: #ff00ea;
+            --neon-gold: #ffcc00;
+            --neon-purple: #bc13fe;
+            --bg-dark: #0a0a12;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-dark);
+            color: white;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+            touch-action: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            height: 100%;
+            overflow: hidden;
+            box-shadow: 0 0 50px rgba(0, 242, 255, 0.2);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(to bottom, #0a0a12, #1a1a2e);
+        }
+
+        .ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .hud {
+            position: absolute;
+            top: 20px;
+            left: 0;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            padding: 0 20px;
+            box-sizing: border-box;
+            pointer-events: none;
+        }
+
+        .stats-row {
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+        }
+
+        .score-box {
+            font-size: 20px;
+            font-weight: bold;
+            color: var(--neon-blue);
+            text-shadow: 0 0 10px var(--neon-blue);
+        }
+
+        .active-powerups {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        .p-badge {
+            padding: 4px 10px;
+            border-radius: 5px;
+            font-size: 12px;
+            font-weight: bold;
+            text-transform: uppercase;
+            border: 1px solid white;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 0.6; }
+            50% { opacity: 1; }
+            100% { opacity: 0.6; }
+        }
+
+        #menu, #game-over {
+            background: rgba(10, 10, 18, 0.9);
+            padding: 30px;
+            border-radius: 20px;
+            border: 2px solid var(--neon-pink);
+            text-align: center;
+            pointer-events: auto;
+            backdrop-filter: blur(8px);
+            transition: opacity 0.3s;
+        }
+
+        h1 {
+            font-size: 28px;
+            margin-bottom: 15px;
+            color: var(--neon-pink);
+            text-shadow: 0 0 15px var(--neon-pink);
+            letter-spacing: 2px;
+        }
+
+        p {
+            font-size: 14px;
+            margin-bottom: 25px;
+            opacity: 0.8;
+            line-height: 1.5;
+        }
+
+        button {
+            background: transparent;
+            border: 2px solid var(--neon-blue);
+            color: var(--neon-blue);
+            padding: 12px 35px;
+            font-size: 16px;
+            font-weight: bold;
+            border-radius: 30px;
+            cursor: pointer;
+            transition: all 0.2s;
+            text-transform: uppercase;
+            box-shadow: 0 0 10px rgba(0, 242, 255, 0.3);
+        }
+
+        button:active {
+            transform: scale(0.95);
+            background: var(--neon-blue);
+            color: black;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .controls-hint {
+            position: absolute;
+            bottom: 30px;
+            width: 100%;
+            text-align: center;
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.4);
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="hud">
+        <div class="stats-row">
+            <div class="score-box">SKOR: <span id="score">0</span></div>
+            <div class="score-box" style="color: var(--neon-pink); text-shadow: 0 0 10px var(--neon-pink);">LV: <span id="level">1</span></div>
+        </div>
+        <div id="powerup-display" class="active-powerups">
+            <!-- Power up badges will appear here -->
+        </div>
+    </div>
+
+    <div class="ui-overlay">
+        <div id="menu">
+            <h1>NEON DRIFT</h1>
+            <p>Stella, hindari rintangan dan kumpulkan Power-Up!<br><b>Biru:</b> Perisai | <b>Emas:</b> 2x Skor | <b>Ungu:</b> Slow-Mo</p>
+            <button onclick="startGame()">MULAI MAIN</button>
+        </div>
+
+        <div id="game-over" class="hidden">
+            <h1>GAME OVER</h1>
+            <p>Skor Akhir Kamu: <span id="final-score">0</span></p>
+            <button onclick="startGame()">COBA LAGI</button>
+        </div>
+    </div>
+    
+    <div id="hint" class="controls-hint">Tap Sisi Kiri / Kanan Layar</div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const levelEl = document.getElementById('level');
+    const finalScoreEl = document.getElementById('final-score');
+    const menu = document.getElementById('menu');
+    const gameOverScreen = document.getElementById('game-over');
+    const powerupDisplay = document.getElementById('powerup-display');
+    const hint = document.getElementById('hint');
+
+    let gameActive = false;
+    let score = 0;
+    let level = 1;
+    let baseSpeed = 5;
+    let currentSpeed = 5;
+    let obstacles = [];
+    let powerups = [];
+    let particles = [];
+    let animationId;
+
+    // Power-up States
+    let activeShield = false;
+    let scoreMultiplier = 1;
+    let slowMoActive = false;
+    let timers = { shield: 0, multiplier: 0, slowmo: 0 };
+
+    const player = {
+        x: 0,
+        y: 0,
+        width: 32,
+        height: 32,
+        moveSpeed: 7,
+        color: '#00f2ff',
+        trail: []
+    };
+
+    let input = { left: false, right: false };
+
+    function resize() {
+        const container = document.getElementById('game-container');
+        canvas.width = container.clientWidth;
+        canvas.height = container.clientHeight;
+        player.x = canvas.width / 2;
+        player.y = canvas.height * 0.8;
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Controls
+    const handleStart = (e) => {
+        const x = e.touches ? e.touches[0].clientX : e.clientX;
+        if (x < window.innerWidth / 2) input.left = true;
+        else input.right = true;
+    };
+    const handleEnd = () => { input.left = false; input.right = false; };
+
+    window.addEventListener('touchstart', handleStart);
+    window.addEventListener('touchend', handleEnd);
+    window.addEventListener('mousedown', handleStart);
+    window.addEventListener('mouseup', handleEnd);
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft') input.left = true;
+        if (e.key === 'ArrowRight') input.right = true;
+    });
+    window.addEventListener('keyup', (e) => {
+        if (e.key === 'ArrowLeft') input.left = false;
+        if (e.key === 'ArrowRight') input.right = false;
+    });
+
+    function spawnObstacle() {
+        const width = Math.random() * (canvas.width * 0.3) + 60;
+        const x = Math.random() * (canvas.width - width);
+        obstacles.push({ x, y: -50, width, height: 25, color: '#ff00ea' });
+    }
+
+    function spawnPowerUp() {
+        const types = [
+            { type: 'shield', color: '#00f2ff', label: 'SHIELD' },
+            { type: 'multiplier', color: '#ffcc00', label: '2X SCORE' },
+            { type: 'slowmo', color: '#bc13fe', label: 'SLOW-MO' }
+        ];
+        const p = types[Math.floor(Math.random() * types.length)];
+        powerups.push({
+            x: Math.random() * (canvas.width - 30) + 15,
+            y: -50,
+            size: 20,
+            ...p
+        });
+    }
+
+    function createExplosion(x, y, color, count = 15) {
+        for (let i = 0; i < count; i++) {
+            particles.push({
+                x, y,
+                vx: (Math.random() - 0.5) * 12,
+                vy: (Math.random() - 0.5) * 12,
+                life: 1.0,
+                color
+            });
+        }
+    }
+
+    function startGame() {
+        gameActive = true;
+        score = 0;
+        level = 1;
+        baseSpeed = 5;
+        currentSpeed = 5;
+        obstacles = [];
+        powerups = [];
+        particles = [];
+        activeShield = false;
+        scoreMultiplier = 1;
+        slowMoActive = false;
+        timers = { shield: 0, multiplier: 0, slowmo: 0 };
+        player.x = canvas.width / 2;
+        player.trail = [];
+        
+        scoreEl.innerText = score;
+        levelEl.innerText = level;
+        menu.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        updatePowerupUI();
+        
+        if (animationId) cancelAnimationFrame(animationId);
+        update();
+    }
+
+    function gameOver() {
+        gameActive = false;
+        createExplosion(player.x, player.y, player.color, 30);
+        finalScoreEl.innerText = Math.floor(score);
+        gameOverScreen.classList.remove('hidden');
+    }
+
+    function updatePowerupUI() {
+        powerupDisplay.innerHTML = '';
+        if (activeShield) powerupDisplay.innerHTML += `<div class="p-badge" style="background: var(--neon-blue); color: black;">SHIELD</div>`;
+        if (scoreMultiplier > 1) powerupDisplay.innerHTML += `<div class="p-badge" style="background: var(--neon-gold); color: black;">2X SCORE</div>`;
+        if (slowMoActive) powerupDisplay.innerHTML += `<div class="p-badge" style="background: var(--neon-purple); color: white;">SLOW-MO</div>`;
+    }
+
+    function update() {
+        if (!gameActive) return;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Timers Logic
+        if (timers.shield > 0) { timers.shield--; if (timers.shield <= 0) { activeShield = false; updatePowerupUI(); } }
+        if (timers.multiplier > 0) { timers.multiplier--; if (timers.multiplier <= 0) { scoreMultiplier = 1; updatePowerupUI(); } }
+        if (timers.slowmo > 0) { 
+            timers.slowmo--; 
+            currentSpeed = baseSpeed * 0.5;
+            if (timers.slowmo <= 0) { slowMoActive = false; currentSpeed = baseSpeed; updatePowerupUI(); } 
+        } else {
+            currentSpeed = baseSpeed;
+        }
+
+        // Draw Background Grid
+        ctx.strokeStyle = 'rgba(0, 242, 255, 0.05)';
+        ctx.lineWidth = 1;
+        const gridOffset = (Date.now() / 20) % 40;
+        for(let i = 0; i < canvas.width; i += 40) {
+            ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
+        }
+        for(let i = gridOffset; i < canvas.height; i += 40) {
+            ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(canvas.width, i); ctx.stroke();
+        }
+
+        // Move Player
+        if (input.left) player.x -= player.moveSpeed;
+        if (input.right) player.x += player.moveSpeed;
+        player.x = Math.max(player.width/2, Math.min(canvas.width - player.width/2, player.x));
+
+        // Player Trail
+        player.trail.push({x: player.x, y: player.y});
+        if (player.trail.length > 8) player.trail.shift();
+        player.trail.forEach((pos, index) => {
+            ctx.fillStyle = `rgba(0, 242, 255, ${index / 10 * 0.3})`;
+            ctx.fillRect(pos.x - player.width/2, pos.y - player.height/2, player.width, player.height);
+        });
+
+        // Draw Player Ship
+        ctx.shadowBlur = activeShield ? 20 : 10;
+        ctx.shadowColor = activeShield ? 'white' : player.color;
+        ctx.fillStyle = activeShield ? 'white' : player.color;
+        ctx.beginPath();
+        ctx.moveTo(player.x, player.y - player.height/2);
+        ctx.lineTo(player.x - player.width/2, player.y + player.height/2);
+        ctx.lineTo(player.x + player.width/2, player.y + player.height/2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Obstacles
+        if (Math.random() < 0.02 + (level * 0.005)) spawnObstacle();
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+            const obs = obstacles[i];
+            obs.y += currentSpeed;
+            ctx.fillStyle = obs.color;
+            ctx.shadowBlur = 10; ctx.shadowColor = obs.color;
+            ctx.fillRect(obs.x, obs.y, obs.width, obs.height);
+            
+            // Collision
+            if (player.x + 10 > obs.x && player.x - 10 < obs.x + obs.width &&
+                player.y + 10 > obs.y && player.y - 10 < obs.y + obs.height) {
+                if (activeShield) {
+                    activeShield = false;
+                    obstacles.splice(i, 1);
+                    createExplosion(obs.x + obs.width/2, obs.y, 'white', 10);
+                    updatePowerupUI();
+                    timers.shield = 0;
+                } else {
+                    gameOver();
+                }
+            }
+            if (obs.y > canvas.height) {
+                obstacles.splice(i, 1);
+                score += 10 * scoreMultiplier;
+                scoreEl.innerText = Math.floor(score);
+                if (Math.floor(score / 500) + 1 > level) {
+                    level++; levelEl.innerText = level; baseSpeed += 0.5;
+                }
+            }
+        }
+
+        // Power-ups
+        if (Math.random() < 0.005) spawnPowerUp();
+        for (let i = powerups.length - 1; i >= 0; i--) {
+            const p = powerups[i];
+            p.y += currentSpeed * 0.7;
+            
+            // Draw hexagonal powerup
+            ctx.fillStyle = p.color;
+            ctx.shadowBlur = 15; ctx.shadowColor = p.color;
+            ctx.beginPath();
+            for(let j=0; j<6; j++) {
+                const angle = j * Math.PI / 3;
+                const px = p.x + p.size * Math.cos(angle);
+                const py = p.y + p.size * Math.sin(angle);
+                if(j===0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fill();
+
+            // Collect
+            const dist = Math.hypot(player.x - p.x, player.y - p.y);
+            if (dist < 35) {
+                if (p.type === 'shield') { activeShield = true; timers.shield = 600; }
+                if (p.type === 'multiplier') { scoreMultiplier = 2; timers.multiplier = 400; }
+                if (p.type === 'slowmo') { slowMoActive = true; timers.slowmo = 300; }
+                createExplosion(p.x, p.y, p.color, 20);
+                powerups.splice(i, 1);
+                updatePowerupUI();
+            } else if (p.y > canvas.height) {
+                powerups.splice(i, 1);
+            }
+        }
+
+        // Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx; p.y += p.vy; p.life -= 0.02;
+            ctx.fillStyle = p.color; ctx.globalAlpha = p.life;
+            ctx.fillRect(p.x, p.y, 3, 3);
+            ctx.globalAlpha = 1;
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        animationId = requestAnimationFrame(update);
+    }
+</script>
+
+</body>
+</html>
